@@ -1,0 +1,7 @@
+# Tested on Google Colab (T4 GPU, Python 3). Install a CUDA build of torch
+# from https://pytorch.org if running locally with a GPU.
+torch>=2.1
+transformers>=4.46
+datasets>=2.18
+accelerate>=0.30
+numpy

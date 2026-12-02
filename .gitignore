@@ -1,0 +1,37 @@
+# Model checkpoints written by the notebook
+sft_ckpt/
+sft_checkpoint/
+ppo_checkpoint/
+checkpoint-*/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+
+# Hugging Face / data caches
+.cache/
+hf_cache/
+wandb/
+runs/
+
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+
+# Secrets and local config
+.env
+.env.*
+*.key
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Local backup of the original notebook (not for publishing)
+_original_backup/
