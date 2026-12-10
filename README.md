@@ -1,4 +1,4 @@
-# SFT + PPO-Style RL Fine-Tuning of a Small LLM, with Calculator Tool Use
+# SFT + REINFORCE-with-KL Fine-Tuning of a Small LLM, with Calculator Tool Use
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/madeleinekirk/ppo-tool-use-llm/blob/main/ppo_tool_use_llm.ipynb)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -6,9 +6,9 @@
 ![Transformers](https://img.shields.io/badge/%F0%9F%A4%97%20Transformers-%E2%89%A54.46-yellow)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-A from-scratch, end-to-end **LLM post-training pipeline** on `distilgpt2` (82M parameters): synthetic data generation, **supervised fine-tuning (SFT)**, a hand-written **RL fine-tuning loop** (policy gradient with a KL penalty against a frozen reference model, the core idea behind PPO/RLHF), checkpoint-by-checkpoint **evaluation**, and a **tool-use** experiment that routes word problems to a sandboxed calculator.
+A from-scratch, end-to-end **LLM post-training pipeline** on `distilgpt2` (82M parameters): synthetic data generation, **supervised fine-tuning (SFT)**, a hand-written **RL fine-tuning loop** (plain REINFORCE with a KL penalty against a frozen reference model; this is **not** full PPO, see [Limitations](#limitations-and-next-steps)), checkpoint-by-checkpoint **evaluation**, and a **tool-use** experiment that routes word problems to a sandboxed calculator.
 
-The RL loop is written directly in PyTorch (no TRL `PPOTrainer`), so every piece is visible: sampling, per-token log-probabilities over generated tokens only, a rule-based reward, the KL term, and the update.
+The RL loop is written directly in PyTorch (no TRL `PPOTrainer`; the repo and notebook file keep "ppo" in their names for historical reasons, but the algorithm is REINFORCE), so every piece is visible: sampling, per-token log-probabilities over generated tokens only, a rule-based reward, the KL term, and the update.
 
 ## Highlights
 
@@ -16,7 +16,7 @@ The RL loop is written directly in PyTorch (no TRL `PPOTrainer`), so every piece
 - **Prompt-masked SFT**: prompt tokens are labelled `-100` so the loss only covers the response; a custom collator pads labels to match.
 - **Custom RL fine-tuning**: sampled rollouts, a shaped reward (1.0 correct, 0.2 well-formed but wrong, 0.0 malformed), sequence log-probs on generated tokens only, a KL penalty (β = 0.1) to a frozen SFT reference, and gradient clipping.
 - **Three-way evaluation** of base vs. SFT vs. RL checkpoints on a held-out set with greedy decoding.
-- **Tool use**: 20 hand-written natural-language word problems, answered directly by the model vs. by a sandboxed `eval`-based calculator tool.
+- **Tool use**: 20 hand-written natural-language word problems, answered directly by the model vs. by a sandboxed `eval`-based calculator tool (the expression is supplied, so this measures the tool, not the model).
 
 ## Pipeline
 
@@ -51,14 +51,14 @@ All numbers below come from the saved notebook outputs (held-out test set, n = 1
 |---|---:|---:|---:|
 | Base `distilgpt2` | 0.00 | 0.00 | 0.000 |
 | After SFT | 0.00 | **1.00** | 0.200 |
-| After RL (PPO-style) | **0.05** | **1.00** | **0.240** |
+| After RL (REINFORCE + KL) | **0.05** | **1.00** | **0.240** |
 
 ![Evaluation metrics across checkpoints](assets/eval_metrics.png)
 
 **What changed at each stage**
 
 - **Base → SFT:** the biggest jump. The base model just echoes the prompt; after one epoch of SFT it follows the `Reasoning:` / `Answer:` format on 100% of test problems.
-- **SFT → RL:** format adherence holds at 100% (malformed outputs get zero reward, so there is no pressure to drift), and exact accuracy rises from 0% to 5%. The SFT model collapses to predicting `0` for every intermediate step; after RL it produces varied, non-trivial numbers, occasionally correct.
+- **SFT → RL:** format adherence holds at 100% (malformed outputs get zero reward, so there is no pressure to drift). Exact accuracy goes from 0/100 to 5/100, which is a small, noisy difference from a single run and a single seed (95% Wilson intervals: roughly 0–3.7% vs. 2.2–11.2%, which nearly overlap), so treat it as suggestive at best, not as evidence that RL taught the model to compute. The SFT model collapses to predicting `0` for every intermediate step; after RL it produces varied numbers, but the intermediate steps are still wrong (see the example below).
 
 Example on a test problem, `(17 - 13) + 3` (gold = 7), first lines of each output:
 
@@ -72,7 +72,7 @@ RL:   17 - 13 = 17. 17 + 3 = 2. Answer: 2 ...                         (right for
 
 ![RL training log](assets/rl_training_log.png)
 
-**Tool use.** Given the expression for each of the 20 word problems, the calculator tool returns the gold answer for **20 / 20** (checked by running `tool_calculator` on the notebook's `WORD_PROBLEMS`). The direct-answer comparison for the RL model is in Stage 5 of the notebook; re-run that section to reproduce its numbers.
+**Tool use.** The expression for each of the 20 word problems is *given* to the calculator tool, so its **20 / 20** is the ceiling for tool use, not a measure of the model's own skill: the model is never asked to turn language into an expression (checked by running `tool_calculator` on the notebook's `WORD_PROBLEMS`). For comparison, the RL model answering the same 20 problems directly scores **0 / 20** (Stage 5 of the notebook).
 
 ## Repository structure
 
@@ -98,7 +98,7 @@ pip install -r requirements.txt jupyter
 jupyter notebook ppo_tool_use_llm.ipynb
 ```
 
-A CUDA GPU is strongly recommended. Checkpoints (`sft_checkpoint/`, `ppo_checkpoint/`) are written next to the notebook and are git-ignored.
+A CUDA GPU is strongly recommended. Checkpoints (`sft_checkpoint/`, `rl_checkpoint/`) and `results.json` are saved to `MyDrive/ppo-tool-use-llm` on Google Drive when run on Colab (the first cell asks to mount Drive), or next to the notebook when run locally, where they are git-ignored.
 
 ## Key implementation details
 
@@ -116,11 +116,11 @@ A CUDA GPU is strongly recommended. Checkpoints (`sft_checkpoint/`, `ppo_checkpo
 
 Being upfront about what this small experiment does and doesn't show:
 
-- **Simplified PPO.** The RL step is a REINFORCE-style policy gradient with a KL penalty to a frozen reference. It does not use PPO's clipped probability ratio, a value head / advantage estimate, or multiple epochs per rollout batch. Adding a reward baseline (or GRPO-style group normalisation) and the clipped objective would be the natural next step.
-- **Tiny model, tiny budget.** `distilgpt2` with 1 epoch of SFT and 100 RL steps can't learn multi-digit arithmetic; the absolute accuracy (5%) is low and comes from 100 test items, so the SFT → RL gain is small and noisy.
-- **Unstable KL.** The sequence-level KL estimate grows to 20–57 nats and batch reward settles at 0.2 (format-only), suggesting the policy drifts without learning to compute. A larger β, a per-token KL, or more steps with a baseline would help.
+- **REINFORCE, not PPO.** The RL step is a REINFORCE policy gradient with a KL penalty to a frozen reference. It has no clipped probability ratio, no value head / advantage estimate, no reward baseline, and one gradient step per rollout batch. Calling it PPO would be wrong. Adding a reward baseline (or GRPO-style group normalisation) and the clipped objective would be the natural next step.
+- **Tiny model, tiny budget.** `distilgpt2` with 1 epoch of SFT and 100 RL steps can't learn multi-digit arithmetic; the absolute accuracy (5%) is low and comes from 100 test items (5 correct), so the 0 → 5% SFT → RL gain is small and noisy.
+- **Unstable KL.** The sequence-level KL estimate reaches roughly 16–65 nats at the logged steps and batch reward settles at 0.2 (format-only). That much divergence from the reference means the policy drifts far more than it learns to compute. A larger β, a per-token KL, or more steps with a baseline would help.
 - **Repetition.** Both fine-tuned models keep generating extra `Answer:` lines after the first; an EOS target at the end of SFT examples or a stop sequence would fix this.
-- **Tool routing is given, not learned.** In the tool-use stage the expression for each word problem is supplied, so the calculator result shows the ceiling for tool use rather than the model's own ability to translate language into a tool call. Training the model to emit the call is the obvious extension.
+- **Tool routing is given, not learned.** In the tool-use stage the expression for each word problem is supplied, so the 20 / 20 is the ceiling for tool use rather than a measure of the model's own ability to translate language into a tool call. Training the model to emit the call is the obvious extension.
 
 ## License
 

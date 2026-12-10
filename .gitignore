@@ -1,7 +1,7 @@
 # Model checkpoints written by the notebook
 sft_ckpt/
 sft_checkpoint/
-ppo_checkpoint/
+rl_checkpoint/
 checkpoint-*/
 *.safetensors
 *.bin
