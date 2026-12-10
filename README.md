@@ -31,6 +31,8 @@ flowchart LR
     C --> E["Tool use<br/>word problem -> expression -> calculator"]
 ```
 
+![How the pipeline runs, stage by stage](assets/pipeline.gif)
+
 Every example asks for a strict two-line format:
 
 ```text
@@ -55,6 +57,8 @@ All numbers below come from the saved notebook outputs (held-out test set, n = 1
 
 ![Evaluation metrics across checkpoints](assets/eval_metrics.png)
 
+![Outputs, metrics with confidence intervals, and the tool-use ceiling](assets/results.gif)
+
 **What changed at each stage**
 
 - **Base → SFT:** the biggest jump. The base model just echoes the prompt; after one epoch of SFT it follows the `Reasoning:` / `Answer:` format on 100% of test problems.
@@ -68,7 +72,9 @@ SFT:  17 - 13 = 0. 0 + 3 = 0.  Answer: 0 ...                          (right for
 RL:   17 - 13 = 17. 17 + 3 = 2. Answer: 2 ...                         (right format, real numbers, still wrong)
 ```
 
-**RL training log** (printed every 20 of 100 steps; each point is one batch of 4 prompts, so it is noisy):
+**How one RL step works, and the real training log** (printed every 20 of 100 steps; each point is one batch of 4 prompts, so it is noisy):
+
+![One REINFORCE step and the logged reward and KL](assets/rl_loop.gif)
 
 ![RL training log](assets/rl_training_log.png)
 
@@ -79,7 +85,8 @@ RL:   17 - 13 = 17. 17 + 3 = 2. Answer: 2 ...                         (right for
 ```text
 .
 ├── ppo_tool_use_llm.ipynb   # full pipeline: data → SFT → RL → eval → tool use → analysis
-├── assets/                  # figures used in this README
+├── assets/                  # figures and animations used in this README
+├── scripts/make_gifs.py     # regenerates the animations from the recorded run
 ├── requirements.txt
 └── LICENSE
 ```
